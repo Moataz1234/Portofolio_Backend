@@ -1,0 +1,358 @@
+{
+  "info": {
+    "_postman_id": "portfolio-saas-cms-v1",
+    "name": "Portfolio SaaS CMS API (v1)",
+    "description": "Multi-tenant bilingual (EN/AR) Portfolio SaaS REST API covering Auth, Public Portfolio & Voice-Only Service Forms, Tenant CMS Admin, and Super Admin Governance.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      { "key": "token", "value": "{{token}}", "type": "string" }
+    ]
+  },
+  "item": [
+    {
+      "name": "1. Auth",
+      "item": [
+        {
+          "name": "Login (Owner)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json && json.token) { pm.environment.set('token', json.token); }",
+                  "pm.test('Login succeeded', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{owner_email}}\",\n  \"password\": \"{{owner_password}}\"\n}"
+            },
+            "url": "{{base_url}}/auth/login"
+          }
+        },
+        {
+          "name": "Login (Super Admin)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json && json.token) { pm.environment.set('token', json.token); }",
+                  "pm.test('Super Admin login succeeded', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{super_admin_email}}\",\n  \"password\": \"{{super_admin_password}}\"\n}"
+            },
+            "url": "{{base_url}}/auth/login"
+          }
+        },
+        {
+          "name": "Current User (/auth/me)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/auth/me"
+          }
+        },
+        {
+          "name": "Stop Impersonation",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/auth/impersonation/stop"
+          }
+        },
+        {
+          "name": "Logout",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/auth/logout"
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Public Portfolio",
+      "item": [
+        {
+          "name": "Get Home Bundle",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "X-Tenant", "value": "{{tenant}}" }
+            ],
+            "url": "{{base_url}}/home?lang={{lang}}"
+          }
+        },
+        {
+          "name": "Get Site Globals (Header/Footer Tabs + Socials + Hero + Stats)",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "X-Tenant", "value": "{{tenant}}" }
+            ],
+            "url": "{{base_url}}/globals?lang={{lang}}"
+          }
+        },
+        {
+          "name": "Get Service Dynamic Form",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "X-Tenant", "value": "{{tenant}}" }
+            ],
+            "url": "{{base_url}}/services/{{service_slug}}/form?lang={{lang}}"
+          }
+        },
+        {
+          "name": "Submit Service Form (Voice Recording Only)",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "X-Tenant", "value": "{{tenant}}" }
+            ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                { "key": "name", "value": "Omar Khaled", "type": "text" },
+                { "key": "email", "value": "omar@client.com", "type": "text" },
+                { "key": "answers", "value": "{\"summary\":\"Need a Next.js storefront\"}", "type": "text" },
+                { "key": "voice_duration_sec", "value": "30", "type": "text" },
+                { "key": "voice_note", "type": "file", "src": [] }
+              ]
+            },
+            "url": "{{base_url}}/services/{{service_slug}}/submissions"
+          }
+        },
+        {
+          "name": "Download Private CV PDF",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [{ "key": "X-Tenant", "value": "{{tenant}}" }],
+            "url": "{{base_url}}/cv/download"
+          }
+        },
+        {
+          "name": "Track Page View Telemetry",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-Tenant", "value": "{{tenant}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"path\": \"/projects/honda-automotive-website\",\n  \"subjectSlug\": \"honda-automotive-website\",\n  \"referrer\": \"https://github.com\"\n}"
+            },
+            "url": "{{base_url}}/events/view"
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Tenant Admin CMS",
+      "item": [
+        {
+          "name": "Dashboard Overview (30d)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/admin/dashboard?range=30d"
+          }
+        },
+        {
+          "name": "List Projects",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/admin/projects"
+          }
+        },
+        {
+          "name": "List Navigation Items",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/admin/navigation"
+          }
+        },
+        {
+          "name": "Reorder Navigation Items",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"ids\": [1, 2, 3]\n}" },
+            "url": "{{base_url}}/admin/navigation/reorder"
+          }
+        },
+        {
+          "name": "Get Service Form Config",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/admin/services/{{service_id}}/form"
+          }
+        },
+        {
+          "name": "List Service Submissions",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/admin/submissions"
+          }
+        },
+        {
+          "name": "Stream Submission Voice Note",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/admin/submissions/{{submission_id}}/voice"
+          }
+        },
+        {
+          "name": "List Pulse / News Posts",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/admin/news"
+          }
+        },
+        {
+          "name": "Get Site Settings",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/admin/settings"
+          }
+        },
+        {
+          "name": "Get Hero Section",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/admin/hero"
+          }
+        },
+        {
+          "name": "List Stat Items",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/admin/stats"
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Super Admin",
+      "item": [
+        {
+          "name": "Platform Stats",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/super-admin/stats"
+          }
+        },
+        {
+          "name": "List Tenants",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/super-admin/tenants"
+          }
+        },
+        {
+          "name": "Update Tenant Status",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"status\": \"active\"\n}" },
+            "url": "{{base_url}}/super-admin/tenants/{{tenant_id}}/status"
+          }
+        },
+        {
+          "name": "Impersonate Tenant (Auto-Saves Token)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json && json.token) { pm.environment.set('token', json.token); }",
+                  "pm.test('Impersonation started', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/super-admin/tenants/{{tenant_id}}/impersonate"
+          }
+        },
+        {
+          "name": "Revoke Tenant Impersonation Tokens",
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/super-admin/tenants/{{tenant_id}}/impersonate"
+          }
+        },
+        {
+          "name": "Platform Audit Logs",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/super-admin/audit-logs"
+          }
+        }
+      ]
+    }
+  ]
+}
