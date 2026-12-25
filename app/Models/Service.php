@@ -22,11 +22,14 @@ class Service extends Model
         'slug',
         'number',
         'icon',
+        'category_slug',
         'category',
         'badge',
         'title',
         'description',
+        'tags',
         'deliverables',
+        'timeline',
         'href',
         'featured',
         'is_active',
@@ -38,7 +41,9 @@ class Service extends Model
         'badge',
         'title',
         'description',
+        'tags',
         'deliverables',
+        'timeline',
     ];
 
     protected function casts(): array

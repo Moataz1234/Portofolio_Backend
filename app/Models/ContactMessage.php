@@ -18,12 +18,15 @@ class ContactMessage extends Model
         'name',
         'email',
         'phone',
+        'company',
         'subject',
         'service_slug',
         'budget',
         'timeline',
+        'include_nda',
         'language',
         'message',
+        'message_mode',
         'status',
         'reply_note',
         'replied_by',
@@ -32,6 +35,10 @@ class ContactMessage extends Model
         'attachment_path',
         'attachment_original_name',
         'attachment_mime',
+        'voice_path',
+        'voice_original_name',
+        'voice_mime',
+        'voice_size',
         'read_at',
         'replied_at',
     ];
@@ -40,6 +47,8 @@ class ContactMessage extends Model
     {
         return [
             'status' => ContactMessageStatus::class,
+            'include_nda' => 'boolean',
+            'voice_size' => 'integer',
             'read_at' => 'datetime',
             'replied_at' => 'datetime',
         ];

@@ -9,12 +9,14 @@ use App\Enums\ServiceIcon;
 use App\Enums\SocialPlatform;
 use App\Enums\TenantStatus;
 use App\Models\AboutChapter;
+use App\Models\AboutProfile;
 use App\Models\HeroSection;
 use App\Models\NavigationItem;
 use App\Models\NewsCategory;
 use App\Models\NewsPost;
 use App\Models\Project;
 use App\Models\ProjectCategory;
+use App\Models\Review;
 use App\Models\Service;
 use App\Models\SiteSetting;
 use App\Models\SocialLink;
@@ -63,7 +65,9 @@ class DemoTenantSeeder extends Seeder
             $this->seedProjects($tenant);
             $this->seedServices($tenant);
             $this->seedNews($tenant);
+            $this->seedReviews($tenant);
             $this->seedAboutChapters($tenant);
+            $this->seedAboutProfile($tenant);
 
             $tenantContext->flushPublicCache($tenant->id);
         } finally {
@@ -393,6 +397,7 @@ class DemoTenantSeeder extends Seeder
         ];
 
         foreach ($projects as $index => [$slug, $catSlug, $featured, $image, $catLabel, $title, $desc, $tags]) {
+            $isFeaturedSample = $index === 0;
             Project::updateOrCreate(
                 ['tenant_id' => $tenant->id, 'slug' => $slug],
                 [
@@ -400,9 +405,23 @@ class DemoTenantSeeder extends Seeder
                     'category_label' => $catLabel,
                     'title' => $title,
                     'description' => $desc,
+                    'quote' => $isFeaturedSample ? [
+                        'en' => 'The new platform cut load times in half and elevated our test-drive conversions immediately.',
+                        'ar' => 'المنصة الجديدة خفضت زمن التحميل للنصف ورفعت حجوزات تجربة القيادة مباشرة.',
+                    ] : null,
+                    'quote_author' => $isFeaturedSample ? 'Karim Nabil' : null,
+                    'quote_author_role' => $isFeaturedSample ? [
+                        'en' => 'Product Lead, Automotive Division',
+                        'ar' => 'قائد المنتج، قطاع السيارات',
+                    ] : null,
+                    'metrics' => $isFeaturedSample ? [
+                        'en' => ['+240% Speed', '99.98% Uptime', 'RTL Ready'],
+                        'ar' => ['+240% سرعة', '99.98% توافر', 'دعم RTL'],
+                    ] : null,
                     'tags' => $tags,
                     'fallback_image' => $image,
-                    'project_year' => '2026',
+                    'project_year' => $index % 3 === 0 ? '2026' : ($index % 2 === 0 ? '2025' : '2024'),
+                    'live_url' => $featured ? "https://demo.portfolio-saas.test/{$slug}" : null,
                     'featured' => $featured,
                     'is_published' => true,
                     'sort_order' => $index + 1,
@@ -414,24 +433,27 @@ class DemoTenantSeeder extends Seeder
     private function seedServices(Tenant $tenant): void
     {
         $services = [
-            ['frontend-development', '01', ServiceIcon::CODE, true, ['en' => 'Web Engineering', 'ar' => 'تطوير الواجهات'], ['en' => 'Most Requested', 'ar' => 'الأكثر طلباً'], ['en' => 'Frontend Development', 'ar' => 'تطوير الواجهات الأمامية'], ['en' => 'Fast, responsive Next.js web apps built with clean architecture and effortless English/Arabic support.', 'ar' => 'تطبيقات ويب سريعة ومتجاوبة بـ Next.js بهيكلة نظيفة ودعم سلس للغتين العربية والإنجليزية.'], ['en' => ['Next.js & React', 'Tailwind CSS', 'API Integration', 'Speed & SEO'], 'ar' => ['Next.js و React', 'Tailwind CSS', 'ربط الـ API', 'سرعة وأداء عالٍ']]],
-            ['ui-ux-design', '02', ServiceIcon::LAYERS, true, ['en' => 'Product Design', 'ar' => 'تصميم المنتجات'], ['en' => 'End-to-End', 'ar' => 'شامل ومتكامل'], ['en' => 'UI / UX Design', 'ar' => 'تصميم UI / UX'], ['en' => 'Friendly, intuitive web and mobile interfaces backed by real user flows and scalable Figma design systems.', 'ar' => 'واجهات ويب وموبايل مريحة وسهلة الاستخدام مبنية على رحلة مستخدم واضحة ونظام تصميم متكامل على Figma.'], ['en' => ['Design Systems', 'Web & Mobile UI', 'User Flows', 'Prototypes'], 'ar' => ['أنظمة التصميم', 'واجهات ويب وموبايل', 'رحلة المستخدم', 'نماذج تفاعلية']]],
-            ['brand-identity', '03', ServiceIcon::PALETTE, false, ['en' => 'Branding', 'ar' => 'الهوية'], null, ['en' => 'Brand Identity', 'ar' => 'الهوية البصرية'], ['en' => 'Memorable visual identities, color palettes, and typography systems that give your product a distinct voice.', 'ar' => 'هوية بصرية مميزة وألوان وخطوط متناغمة تمنح علامتك التجارية حضوراً قريباً ولافتاً للنظر.'], ['en' => ['Visual Identity', 'Color & Type', 'Brand Guidelines'], 'ar' => ['نظام الهوية', 'الألوان والخطوط', 'دليل العلامة']]],
-            ['graphic-design', '04', ServiceIcon::PEN, false, ['en' => 'Visual Design', 'ar' => 'التصميم البصري'], null, ['en' => 'Graphic Design', 'ar' => 'التصميم الجرافيكي'], ['en' => 'Scroll-stopping social assets, launch visuals, and clear pitch decks that communicate your story at a glance.', 'ar' => 'تصاميم إعلانية جذابة ومحتوى سوشيال ميديا وعروض تقديمية توصل رسالتك بوضوح وأناقة.'], ['en' => ['Launch Visuals', 'Pitch Decks', 'Social Media Kits'], 'ar' => ['تصاميم الحملات', 'عروض تقديمية', 'محتوى السوشيال ميديا']]],
-            ['creative-motion', '05', ServiceIcon::SPARKLES, false, ['en' => 'Motion', 'ar' => 'الحركة'], ['en' => 'Extra Spark', 'ar' => 'لمسة حيوية'], ['en' => 'Creative Motion', 'ar' => 'الحركة التفاعلية'], ['en' => 'Playful micro-interactions and scroll-driven animations that make your website feel genuinely alive.', 'ar' => 'تفاعلات دقيقة وحركات مرتبطة بالتمرير تمنح موقعك روحاً وتجربة استخدام ممتعة وتبقى في الذاكرة.'], ['en' => ['GSAP ScrollTrigger', 'Micro-Interactions', 'Fluid Transitions'], 'ar' => ['GSAP ScrollTrigger', 'تفاعلات دقيقة', 'انتقالات سلسة']]],
+            ['frontend-development', '01', ServiceIcon::CODE, true, 'engineering', ['en' => 'Web Engineering', 'ar' => 'تطوير الواجهات'], ['en' => 'Most Requested', 'ar' => 'الأكثر طلباً'], ['en' => 'Frontend Development', 'ar' => 'تطوير الواجهات الأمامية'], ['en' => 'Fast, responsive Next.js web apps built with clean architecture and effortless English/Arabic support.', 'ar' => 'تطبيقات ويب سريعة ومتجاوبة بـ Next.js بهيكلة نظيفة ودعم سلس للغتين العربية والإنجليزية.'], ['en' => ['Next.js', 'React', 'TypeScript', 'Tailwind CSS'], 'ar' => ['Next.js', 'React', 'TypeScript', 'Tailwind CSS']], ['en' => ['Next.js & React', 'Tailwind CSS', 'API Integration', 'Speed & SEO'], 'ar' => ['Next.js و React', 'Tailwind CSS', 'ربط الـ API', 'سرعة وأداء عالٍ']], ['en' => '4–8 Weeks', 'ar' => '4–8 أسابيع']],
+            ['ui-ux-design', '02', ServiceIcon::LAYERS, true, 'design', ['en' => 'Product Design', 'ar' => 'تصميم المنتجات'], ['en' => 'End-to-End', 'ar' => 'شامل ومتكامل'], ['en' => 'UI / UX Design', 'ar' => 'تصميم UI / UX'], ['en' => 'Friendly, intuitive web and mobile interfaces backed by real user flows and scalable Figma design systems.', 'ar' => 'واجهات ويب وموبايل مريحة وسهلة الاستخدام مبنية على رحلة مستخدم واضحة ونظام تصميم متكامل على Figma.'], ['en' => ['Figma', 'Design Systems', 'RTL/LTR'], 'ar' => ['Figma', 'أنظمة التصميم', 'RTL/LTR']], ['en' => ['Design Systems', 'Web & Mobile UI', 'User Flows', 'Prototypes'], 'ar' => ['أنظمة التصميم', 'واجهات ويب وموبايل', 'رحلة المستخدم', 'نماذج تفاعلية']], ['en' => '2–5 Weeks', 'ar' => '2–5 أسابيع']],
+            ['brand-identity', '03', ServiceIcon::PALETTE, false, 'branding', ['en' => 'Branding', 'ar' => 'الهوية'], null, ['en' => 'Brand Identity', 'ar' => 'الهوية البصرية'], ['en' => 'Memorable visual identities, color palettes, and typography systems that give your product a distinct voice.', 'ar' => 'هوية بصرية مميزة وألوان وخطوط متناغمة تمنح علامتك التجارية حضوراً قريباً ولافتاً للنظر.'], ['en' => ['Branding', 'Typography', 'Guidelines'], 'ar' => ['الهوية', 'الخطوط', 'الأدلة']], ['en' => ['Visual Identity', 'Color & Type', 'Brand Guidelines'], 'ar' => ['نظام الهوية', 'الألوان والخطوط', 'دليل العلامة']], ['en' => '2–4 Weeks', 'ar' => '2–4 أسابيع']],
+            ['graphic-design', '04', ServiceIcon::PEN, false, 'design', ['en' => 'Visual Design', 'ar' => 'التصميم البصري'], null, ['en' => 'Graphic Design', 'ar' => 'التصميم الجرافيكي'], ['en' => 'Scroll-stopping social assets, launch visuals, and clear pitch decks that communicate your story at a glance.', 'ar' => 'تصاميم إعلانية جذابة ومحتوى سوشيال ميديا وعروض تقديمية توصل رسالتك بوضوح وأناقة.'], ['en' => ['Social Media', 'Pitch Decks', 'Visuals'], 'ar' => ['سوشيال ميديا', 'عروض تقديمية', 'تصاميم']], ['en' => ['Launch Visuals', 'Pitch Decks', 'Social Media Kits'], 'ar' => ['تصاميم الحملات', 'عروض تقديمية', 'محتوى السوشيال ميديا']], ['en' => '1–3 Weeks', 'ar' => '1–3 أسابيع']],
+            ['creative-motion', '05', ServiceIcon::SPARKLES, false, 'motion', ['en' => 'Motion', 'ar' => 'الحركة'], ['en' => 'Extra Spark', 'ar' => 'لمسة حيوية'], ['en' => 'Creative Motion', 'ar' => 'الحركة التفاعلية'], ['en' => 'Playful micro-interactions and scroll-driven animations that make your website feel genuinely alive.', 'ar' => 'تفاعلات دقيقة وحركات مرتبطة بالتمرير تمنح موقعك روحاً وتجربة استخدام ممتعة وتبقى في الذاكرة.'], ['en' => ['Framer Motion', 'GSAP', '60fps'], 'ar' => ['Framer Motion', 'GSAP', '60fps']], ['en' => ['GSAP ScrollTrigger', 'Micro-Interactions', 'Fluid Transitions'], 'ar' => ['GSAP ScrollTrigger', 'تفاعلات دقيقة', 'انتقالات سلسة']], ['en' => '1–3 Weeks', 'ar' => '1–3 أسابيع']],
         ];
 
-        foreach ($services as $index => [$slug, $number, $icon, $featured, $category, $badge, $title, $desc, $deliverables]) {
+        foreach ($services as $index => [$slug, $number, $icon, $featured, $categorySlug, $category, $badge, $title, $desc, $tags, $deliverables, $timeline]) {
             Service::updateOrCreate(
                 ['tenant_id' => $tenant->id, 'slug' => $slug],
                 [
                     'number' => $number,
                     'icon' => $icon,
+                    'category_slug' => $categorySlug,
                     'category' => $category,
                     'badge' => $badge,
                     'title' => $title,
                     'description' => $desc,
+                    'tags' => $tags,
                     'deliverables' => $deliverables,
+                    'timeline' => $timeline,
                     'href' => '#contact',
                     'featured' => $featured,
                     'is_active' => true,
@@ -581,6 +603,83 @@ class DemoTenantSeeder extends Seeder
         }
     }
 
+    private function seedReviews(Tenant $tenant): void
+    {
+        $reviews = [
+            [
+                'company' => 'DashFlow',
+                'author_name' => ['en' => 'Omar Khaled', 'ar' => 'عمر خالد'],
+                'author_role' => ['en' => 'CEO - DashFlow', 'ar' => 'المدير التنفيذي - DashFlow'],
+                'tag' => ['en' => 'Dashboard System', 'ar' => 'نظام لوحة تحكم'],
+                'rating' => 5,
+                'quote' => [
+                    'en' => 'The admin dashboard is powerful, responsive, and very easy for our team to use.',
+                    'ar' => 'لوحة التحكم قوية وسريعة الاستجابة وسهلة الاستخدام جداً لفريقنا.',
+                ],
+                'avatar_path' => '/images/clients/avatar1.png',
+                'source' => 'client',
+                'is_featured' => true,
+                'is_published' => true,
+                'sort_order' => 1,
+            ],
+            [
+                'company' => 'Innovate Solutions',
+                'author_name' => ['en' => 'Fatima Ahmed', 'ar' => 'فاطمة أحمد'],
+                'author_role' => ['en' => 'Project Manager - Innovate Solutions', 'ar' => 'مديرة مشاريع - Innovate Solutions'],
+                'tag' => ['en' => 'Website Development', 'ar' => 'تطوير مواقع'],
+                'rating' => 5,
+                'quote' => [
+                    'en' => 'Exceptional work! The website exceeded our expectations in terms of design and functionality.',
+                    'ar' => 'عمل استثنائي! الموقع فاق توقعاتنا من حيث التصميم والأداء والوظائف.',
+                ],
+                'avatar_path' => '/images/clients/avatar2.png',
+                'source' => 'linkedin',
+                'is_featured' => true,
+                'is_published' => true,
+                'sort_order' => 2,
+            ],
+            [
+                'company' => 'Bright Agency',
+                'author_name' => ['en' => 'Sara Ali', 'ar' => 'سارة علي'],
+                'author_role' => ['en' => 'Marketing Manager - Bright Agency', 'ar' => 'مديرة تسويق - Bright Agency'],
+                'tag' => ['en' => 'UI/UX Design', 'ar' => 'تصميم UI/UX'],
+                'rating' => 5,
+                'quote' => [
+                    'en' => 'Great communication, modern design, and excellent attention to detail. The final result was better than expected.',
+                    'ar' => 'تواصل ممتاز وتصميم عصري واهتمام رائع بالتفاصيل. النتيجة النهائية أفضل مما توقعنا.',
+                ],
+                'avatar_path' => '/images/clients/avatar3.png',
+                'source' => 'clutch',
+                'is_featured' => false,
+                'is_published' => true,
+                'sort_order' => 3,
+            ],
+            [
+                'company' => 'ScaleUp Studio',
+                'author_name' => ['en' => 'Youssef Hassan', 'ar' => 'يوسف حسن'],
+                'author_role' => ['en' => 'Founder - ScaleUp Studio', 'ar' => 'مؤسس - ScaleUp Studio'],
+                'tag' => ['en' => 'Full-Stack App', 'ar' => 'تطبيق متكامل'],
+                'rating' => 5,
+                'quote' => [
+                    'en' => 'Fast delivery, clean code, and smooth animations across every device. Would gladly work together again.',
+                    'ar' => 'تسليم سريع وكود نظيف وتجربة سلسة على جميع الأجهزة. سأكرر التعاون بالتأكيد.',
+                ],
+                'avatar_path' => '/images/clients/avatar4.png',
+                'source' => 'client',
+                'is_featured' => false,
+                'is_published' => true,
+                'sort_order' => 4,
+            ],
+        ];
+
+        foreach ($reviews as $review) {
+            Review::updateOrCreate(
+                ['tenant_id' => $tenant->id, 'company' => $review['company']],
+                $review
+            );
+        }
+    }
+
     private function seedAboutChapters(Tenant $tenant): void
     {
         $chapters = [
@@ -619,5 +718,134 @@ class DemoTenantSeeder extends Seeder
                 array_merge($chapter, ['is_active' => true])
             );
         }
+    }
+
+    private function seedAboutProfile(Tenant $tenant): void
+    {
+        AboutProfile::updateOrCreate(
+            ['tenant_id' => $tenant->id],
+            [
+                'badge' => [
+                    'en' => 'Software Engineer & Architect',
+                    'ar' => 'مهندس برمجيات ومطور أنظمة',
+                ],
+                'heading' => [
+                    'en' => 'Building Tangible Products, Engineered for Scale',
+                    'ar' => 'أبني منتجات رقمية ملموسة، مصممة للتوسع',
+                ],
+                'bio' => [
+                    'en' => 'I build high-performance web applications, digital health platforms, and scalable backend architectures. Bridging clean, robust engineering with intuitive, pixel-perfect user experiences.',
+                    'ar' => 'أقوم بتطوير تطبيقات ويب عالية الأداء، ومنصات صحة رقمية، وبنية خلفية قابلة للتوسع. أجمع بين هندسة البرمجيات النظيفة وتجارب المستخدم الدقيقة.',
+                ],
+                'primary_cta' => [
+                    'label' => ['en' => 'Get in touch', 'ar' => 'تواصل معي'],
+                    'href' => '/contact',
+                ],
+                'secondary_cta' => [
+                    'label' => ['en' => 'Download Resume', 'ar' => 'تحميل السيرة الذاتية'],
+                    'href' => '/api/v1/cv/download',
+                ],
+                'trust_strip' => [
+                    'label' => [
+                        'en' => 'Trusted by leading enterprises & products',
+                        'ar' => 'موثوق من قبل شركات ومنتجات رائدة',
+                    ],
+                    'note' => [
+                        'en' => 'All production systems live and operating globally',
+                        'ar' => 'جميع الأنظمة تعمل في بيئة الإنتاج',
+                    ],
+                    'clients' => [
+                        ['name' => 'Duaya', 'icon' => 'heart-pulse'],
+                        ['name' => 'DuayaCare', 'icon' => 'stethoscope'],
+                        ['name' => 'Elsafkka', 'icon' => 'handshake'],
+                        ['name' => 'El Mawardy Jewelry', 'icon' => 'gem'],
+                        ['name' => 'MedSTA', 'icon' => 'activity'],
+                        ['name' => 'Legal Care', 'icon' => 'scale'],
+                    ],
+                ],
+                'stats' => [
+                    [
+                        'id' => 'projects',
+                        'value' => '30+',
+                        'label' => ['en' => 'Projects Delivered', 'ar' => 'مشروع مُنجز'],
+                        'visual' => 'sparkline',
+                    ],
+                    [
+                        'id' => 'users',
+                        'value' => '15K+',
+                        'label' => ['en' => 'Active Product Users', 'ar' => 'مستخدم نشط للمنتجات'],
+                        'visual' => 'meter',
+                    ],
+                    [
+                        'id' => 'satisfaction',
+                        'value' => '99%',
+                        'label' => ['en' => 'Client Satisfaction Rate', 'ar' => 'معدل رضا العملاء'],
+                        'visual' => 'ring',
+                    ],
+                    [
+                        'id' => 'experience',
+                        'value' => '04+',
+                        'label' => ['en' => 'Years of Professional Craft', 'ar' => 'سنوات من الحرفية المهنية'],
+                        'meta' => ['en' => '2022 - Present', 'ar' => '2022 - الآن'],
+                    ],
+                ],
+                'experience_title' => [
+                    'en' => 'Work Experience Timeline',
+                    'ar' => 'الخبرات العملية',
+                ],
+                'experience' => [
+                    [
+                        'id' => 'duaya',
+                        'role' => ['en' => 'Full-Stack Developer', 'ar' => 'مطور Full-Stack'],
+                        'company' => ['en' => 'Duaya', 'ar' => 'Duaya'],
+                        'period' => ['en' => '08/2025 – Present', 'ar' => '08/2025 – الآن'],
+                        'summary' => [
+                            'en' => 'Building core digital health platforms, B2B pharmacy marketplace infrastructure (DuayaCare / Salamtak Card), and scalable backend APIs across production systems.',
+                            'ar' => 'تطوير منصات الصحة الرقمية الأساسية، وبنية سوق الصيدليات B2B (DuayaCare / بطاقة سلامتك)، وواجهات برمجة التطبيقات القابلة للتوسع.',
+                        ],
+                    ],
+                    [
+                        'id' => 'el-mawardy',
+                        'role' => ['en' => 'Part-Time Remote Support', 'ar' => 'دعم فني عن بُعد (دوام جزئي)'],
+                        'company' => ['en' => 'El Mawardy Jewelry', 'ar' => 'El Mawardy Jewelry'],
+                        'period' => ['en' => '08/2025 – 04/2026', 'ar' => '08/2025 – 04/2026'],
+                        'summary' => [
+                            'en' => 'Provided ongoing remote technical support, maintenance, and feature updates for web and customer-facing e-commerce workflows.',
+                            'ar' => 'تقديم الدعم الفني المستمر عن بُعد، والصيانة، وتحديث الميزات لأنظمة الويب والمتجر الإلكتروني.',
+                        ],
+                    ],
+                ],
+                'skills_title' => [
+                    'en' => 'Skills Matrix',
+                    'ar' => 'المهارات التقنية',
+                ],
+                'skills' => [
+                    [
+                        'id' => 'frontend',
+                        'category' => ['en' => 'Frontend', 'ar' => 'الواجهات الأمامية'],
+                        'items' => ['en' => 'Next.js, React, TypeScript, Tailwind CSS, Framer Motion', 'ar' => 'Next.js, React, TypeScript, Tailwind CSS, Framer Motion'],
+                        'level' => 95,
+                    ],
+                    [
+                        'id' => 'backend',
+                        'category' => ['en' => 'Backend', 'ar' => 'الأنظمة الخلفية'],
+                        'items' => ['en' => 'Laravel, PHP, Node.js, PostgreSQL, MySQL, REST APIs', 'ar' => 'Laravel, PHP, Node.js, PostgreSQL, MySQL, REST APIs'],
+                        'level' => 92,
+                    ],
+                    [
+                        'id' => 'design',
+                        'category' => ['en' => 'Design & UI/UX', 'ar' => 'التصميم وتجربة المستخدم'],
+                        'items' => ['en' => 'Figma, Component Libraries, Design Systems, Prototyping', 'ar' => 'Figma, Component Libraries, Design Systems, Prototyping'],
+                        'level' => 88,
+                    ],
+                    [
+                        'id' => 'tooling',
+                        'category' => ['en' => 'Tooling & DevOps', 'ar' => 'الأدوات والنشر'],
+                        'items' => ['en' => 'Docker, Git, Vercel, Linux, CI/CD, Testing', 'ar' => 'Docker, Git, Vercel, Linux, CI/CD, Testing'],
+                        'level' => 85,
+                    ],
+                ],
+            ]
+        );
     }
 }

@@ -48,7 +48,7 @@ class TenantContext
             return;
         }
 
-        $sections = ['home', 'globals', 'hero', 'stats', 'projects', 'services', 'news', 'about', 'footer'];
+        $sections = ['home', 'globals', 'hero', 'stats', 'projects', 'services', 'news', 'reviews', 'about', 'footer'];
         foreach (config('tenancy.locales', ['en', 'ar']) as $lang) {
             foreach ($sections as $section) {
                 Cache::forget("tenant:{$id}:public:{$section}:{$lang}");

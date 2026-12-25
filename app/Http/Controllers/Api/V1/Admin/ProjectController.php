@@ -152,4 +152,40 @@ class ProjectController extends Controller
 
         return response()->json(['message' => 'Media removed.']);
     }
+
+    public function reorderMedia(ReorderRequest $request, Project $project): JsonResponse
+    {
+        abort_if((int) $project->tenant_id !== (int) $this->tenantContext->id(), 403, 'Tenant ownership mismatch.');
+
+        $ids = array_values(array_map('intval', $request->validated('ids')));
+
+        $ownedIds = $project->media()
+            ->where('collection_name', 'gallery')
+            ->whereIn('id', $ids)
+            ->pluck('id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+
+        if (count($ownedIds) !== count(array_unique($ids))) {
+            throw ValidationException::withMessages([
+                'ids' => ['One or more media IDs do not belong to this project gallery.'],
+            ]);
+        }
+
+        DB::transaction(function () use ($project, $ids): void {
+            foreach ($ids as $position => $mediaId) {
+                $project->media()
+                    ->where('collection_name', 'gallery')
+                    ->whereKey($mediaId)
+                    ->update(['order_column' => $position + 1]);
+            }
+        });
+
+        $this->tenantContext->flushPublicCache($project->tenant_id);
+        ($this->auditLog)('project.media_reordered', $project, ['ids' => $ids]);
+
+        return response()->json([
+            'data' => new ProjectAdminResource($project->fresh(['category', 'media'])),
+        ]);
+    }
 }
