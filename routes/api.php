@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\V1\Admin\AboutChapterController;
+use App\Http\Controllers\Api\V1\Admin\AboutProfileController;
 use App\Http\Controllers\Api\V1\Admin\AuditLogController;
 use App\Http\Controllers\Api\V1\Admin\ContactMessageController;
 use App\Http\Controllers\Api\V1\Admin\DashboardController;
@@ -10,6 +11,7 @@ use App\Http\Controllers\Api\V1\Admin\NewsCategoryController;
 use App\Http\Controllers\Api\V1\Admin\NewsPostController;
 use App\Http\Controllers\Api\V1\Admin\ProjectCategoryController;
 use App\Http\Controllers\Api\V1\Admin\ProjectController as AdminProjectController;
+use App\Http\Controllers\Api\V1\Admin\ReviewController as AdminReviewController;
 use App\Http\Controllers\Api\V1\Admin\ServiceController as AdminServiceController;
 use App\Http\Controllers\Api\V1\Admin\ServiceFormController as AdminServiceFormController;
 use App\Http\Controllers\Api\V1\Admin\ServiceFormSubmissionController as AdminServiceFormSubmissionController;
@@ -41,6 +43,7 @@ Route::prefix('v1')->middleware(['api.locale'])->group(function (): void {
         Route::get('/services/{slug}/form', [PublicServiceFormController::class, 'show']);
         Route::get('/news', [PublicPortfolioController::class, 'news']);
         Route::get('/news/{slug}', [PublicPortfolioController::class, 'showNews']);
+        Route::get('/reviews', [PublicPortfolioController::class, 'reviews']);
         Route::get('/about', [PublicPortfolioController::class, 'about']);
         Route::get('/footer', [PublicPortfolioController::class, 'footer']);
         Route::get('/cv/download', [PublicPortfolioController::class, 'downloadCv']);
@@ -102,6 +105,7 @@ Route::prefix('v1')->middleware(['api.locale'])->group(function (): void {
             Route::patch('/projects/reorder', [AdminProjectController::class, 'reorder']);
             Route::patch('/projects/{project}/toggle-featured', [AdminProjectController::class, 'toggleFeatured']);
             Route::post('/projects/{project}/gallery', [AdminProjectController::class, 'uploadGallery']);
+            Route::patch('/projects/{project}/media/reorder', [AdminProjectController::class, 'reorderMedia']);
             Route::delete('/projects/{project}/media/{mediaId}', [AdminProjectController::class, 'deleteMedia']);
             Route::apiResource('/projects', AdminProjectController::class);
 
@@ -123,6 +127,13 @@ Route::prefix('v1')->middleware(['api.locale'])->group(function (): void {
             Route::patch('/news/{news}/publish', [NewsPostController::class, 'togglePublish']);
             Route::apiResource('/news', NewsPostController::class);
 
+            Route::post('/reviews/reorder', [AdminReviewController::class, 'reorder']);
+            Route::patch('/reviews/reorder', [AdminReviewController::class, 'reorder']);
+            Route::apiResource('/reviews', AdminReviewController::class);
+
+            Route::get('/about', [AboutProfileController::class, 'show']);
+            Route::put('/about', [AboutProfileController::class, 'update']);
+
             Route::patch('/about-chapters/reorder', [AboutChapterController::class, 'reorder']);
             Route::apiResource('/about-chapters', AboutChapterController::class);
 
@@ -131,6 +142,7 @@ Route::prefix('v1')->middleware(['api.locale'])->group(function (): void {
             Route::patch('/messages/{message}', [ContactMessageController::class, 'update']);
             Route::post('/messages/{message}/reply', [ContactMessageController::class, 'reply']);
             Route::get('/messages/{message}/attachment', [ContactMessageController::class, 'downloadAttachment']);
+            Route::get('/messages/{message}/voice', [ContactMessageController::class, 'streamVoice']);
             Route::delete('/messages/{message}', [ContactMessageController::class, 'destroy']);
 
             // Owner-only team management

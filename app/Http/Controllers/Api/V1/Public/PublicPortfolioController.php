@@ -7,17 +7,20 @@ use App\Http\Resources\Api\V1\Public\AboutChapterResource;
 use App\Http\Resources\Api\V1\Public\NewsPostResource;
 use App\Http\Resources\Api\V1\Public\ProjectDetailResource;
 use App\Http\Resources\Api\V1\Public\ProjectResource;
+use App\Http\Resources\Api\V1\Public\ReviewResource;
 use App\Http\Resources\Api\V1\Public\ServiceResource;
 use App\Http\Resources\Api\V1\Public\SocialLinkResource;
 use App\Http\Resources\Api\V1\Public\StatItemResource;
 use App\Enums\NavigationLocation;
 use App\Models\AboutChapter;
+use App\Models\AboutProfile;
 use App\Models\HeroSection;
 use App\Models\NavigationItem;
 use App\Models\NewsCategory;
 use App\Models\NewsPost;
 use App\Models\Project;
 use App\Models\ProjectCategory;
+use App\Models\Review;
 use App\Models\Service;
 use App\Models\SiteSetting;
 use App\Models\SocialLink;
@@ -28,6 +31,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class PublicPortfolioController extends Controller
@@ -165,11 +169,24 @@ class PublicPortfolioController extends Controller
         $featuredOnly = $request->boolean('featured');
         $categorySlug = $request->query('category');
         $templateType = $request->query('template');
-        $search = $request->query('search');
+        $search = $request->query('q') ?? $request->query('search');
+        $year = $request->query('year');
+        $liveOnly = $request->boolean('live');
+        $sort = $request->query('sort');
         $perPage = min(max((int) $request->query('per_page', 20), 1), 50);
 
         return response()->json(
-            $this->buildPortfolio($lang, $featuredOnly, $categorySlug, $search, $perPage, $templateType)
+            $this->buildPortfolio(
+                $lang,
+                $featuredOnly,
+                $categorySlug,
+                $search,
+                $perPage,
+                $templateType,
+                $year,
+                $liveOnly,
+                $sort,
+            )
         );
     }
 
@@ -192,14 +209,47 @@ class PublicPortfolioController extends Controller
 
     public function showProject(string $slug): JsonResponse
     {
+        $lang = app()->getLocale();
+
         $project = Project::query()
             ->published()
             ->with(['category', 'media'])
             ->where('slug', $slug)
             ->firstOrFail();
 
+        $ordered = Project::query()
+            ->published()
+            ->ordered()
+            ->get(['id', 'slug', 'title', 'fallback_image', 'project_year']);
+
+        $currentIndex = $ordered->search(fn (Project $p) => $p->id === $project->id);
+        $total = $ordered->count();
+
+        $toSummary = static function (?Project $item) use ($lang): ?array {
+            if (! $item) {
+                return null;
+            }
+
+            return [
+                'id' => $item->id,
+                'slug' => $item->slug,
+                'title' => $item->getTranslation('title', $lang),
+                'year' => $item->project_year,
+                'cover' => $item->getFirstMediaUrl('thumbnail') ?: $item->fallback_image,
+            ];
+        };
+
+        $prev = ($currentIndex !== false && $total > 1)
+            ? $ordered->get(($currentIndex - 1 + $total) % $total)
+            : null;
+        $next = ($currentIndex !== false && $total > 1)
+            ? $ordered->get(($currentIndex + 1) % $total)
+            : null;
+
         return response()->json([
             'data' => new ProjectDetailResource($project),
+            'prev' => $toSummary($prev),
+            'next' => $toSummary($next),
         ]);
     }
 
@@ -235,6 +285,26 @@ class PublicPortfolioController extends Controller
         return response()->json([
             'data' => new NewsPostResource($post),
         ]);
+    }
+
+    public function reviews(Request $request): JsonResponse
+    {
+        $lang = app()->getLocale();
+        $featuredOnly = $request->boolean('featured');
+        $perPage = min(max((int) $request->query('per_page', 20), 1), 50);
+        $page = max((int) $request->query('page', 1), 1);
+
+        if (! $featuredOnly && $page === 1 && $perPage === 20) {
+            $data = Cache::remember(
+                $this->tenantContext->cacheKey('reviews', $lang),
+                now()->addMinutes(5),
+                fn () => $this->buildReviews($lang, false, $perPage)
+            );
+
+            return response()->json($data);
+        }
+
+        return response()->json($this->buildReviews($lang, $featuredOnly, $perPage));
     }
 
     public function about(): JsonResponse
@@ -323,7 +393,10 @@ class PublicPortfolioController extends Controller
         ?string $categorySlug = null,
         ?string $search = null,
         int $perPage = 20,
-        ?string $templateType = null
+        ?string $templateType = null,
+        ?string $year = null,
+        bool $liveOnly = false,
+        ?string $sort = null,
     ): array {
         $setting = SiteSetting::first();
         $meta = $setting?->getSectionMeta('portfolio', $lang, []) ?? [];
@@ -337,7 +410,7 @@ class PublicPortfolioController extends Controller
             ])->all()
         );
 
-        $query = Project::query()->published()->with(['category', 'media'])->ordered();
+        $query = Project::query()->published()->with(['category', 'media']);
 
         if ($featuredOnly) {
             $query->featured();
@@ -347,16 +420,33 @@ class PublicPortfolioController extends Controller
             $query->whereHas('category', fn ($q) => $q->where('slug', $categorySlug));
         }
 
-        if ($templateType) {
+        if ($templateType && $templateType !== 'all') {
             $query->where('template_type', $templateType);
+        }
+
+        if ($year && $year !== 'all') {
+            $query->where('project_year', $year);
+        }
+
+        if ($liveOnly) {
+            $query->whereNotNull('live_url')->where('live_url', '!=', '');
         }
 
         if ($search) {
             $escaped = SqlSearch::escapeLike($search);
             $query->where(function ($q) use ($escaped) {
                 $q->where('title', 'like', "%{$escaped}%")
-                    ->orWhere('description', 'like', "%{$escaped}%");
+                    ->orWhere('description', 'like', "%{$escaped}%")
+                    ->orWhere('tags', 'like', "%{$escaped}%");
             });
+        }
+
+        if ($sort === 'newest') {
+            $query->orderByDesc('project_year')->orderByDesc('id');
+        } elseif ($sort === 'featured') {
+            $query->orderByDesc('featured')->ordered();
+        } else {
+            $query->ordered();
         }
 
         $paginator = $query->paginate($perPage);
@@ -365,9 +455,16 @@ class PublicPortfolioController extends Controller
             'eyebrow' => $meta['eyebrow'] ?? ($lang === 'ar' ? 'أعمال مختارة' : 'SELECTED WORK'),
             'heading' => $meta['heading'] ?? ($lang === 'ar' ? 'أبرز' : 'Featured'),
             'headingAccent' => $meta['headingAccent'] ?? ($lang === 'ar' ? 'المشاريع' : 'projects'),
+            'featuredEyebrow' => $meta['featuredEyebrow'] ?? null,
+            'featuredHeading' => $meta['featuredHeading'] ?? null,
+            'featuredSubtitle' => $meta['featuredSubtitle'] ?? null,
+            'archiveEyebrow' => $meta['archiveEyebrow'] ?? null,
+            'archiveHeading' => $meta['archiveHeading'] ?? null,
+            'searchPlaceholder' => $meta['searchPlaceholder'] ?? null,
             'allProjectsLabel' => $meta['allProjectsLabel'] ?? ($lang === 'ar' ? 'جميع المشاريع' : 'ALL PROJECTS'),
             'allProjectsHref' => $meta['allProjectsHref'] ?? '/projects',
             'archiveBanner' => $meta['archiveBanner'] ?? null,
+            'kpis' => $meta['kpis'] ?? [],
             'categories' => $categoryList,
             'items' => ProjectResource::collection($paginator->items())->resolve(),
             'meta' => [
@@ -385,14 +482,40 @@ class PublicPortfolioController extends Controller
         $meta = $setting?->getSectionMeta('services', $lang, []) ?? [];
         $services = Service::query()->active()->ordered()->get();
 
+        $categoryMap = [];
+        foreach ($services as $service) {
+            $label = $service->getTranslation('category', $lang, false);
+            $enLabel = $service->getTranslation('category', 'en', false) ?: '';
+            $slug = $service->category_slug ?: ($enLabel !== '' ? Str::slug($enLabel) : null);
+            if ($slug && ! isset($categoryMap[$slug])) {
+                $categoryMap[$slug] = [
+                    'id' => $slug,
+                    'label' => $label ?: $enLabel ?: $slug,
+                ];
+            }
+        }
+
+        $categories = array_merge(
+            [['id' => 'all', 'label' => $lang === 'ar' ? 'جميع الخدمات' : 'All Services']],
+            array_values($categoryMap)
+        );
+
         return [
             'eyebrow' => $meta['eyebrow'] ?? ($lang === 'ar' ? 'كيف يمكنني مساعدتك؟' : 'HOW I CAN HELP'),
             'heading' => $meta['heading'] ?? ($lang === 'ar' ? 'لنحوّل فكرتك إلى' : "Let's bring your"),
             'headingAccent' => $meta['headingAccent'] ?? ($lang === 'ar' ? 'تجربة لا تُنسى' : 'next idea to life'),
             'subtitle' => $meta['subtitle'] ?? '',
+            'featuredEyebrow' => $meta['featuredEyebrow'] ?? null,
+            'featuredHeading' => $meta['featuredHeading'] ?? null,
+            'featuredSubtitle' => $meta['featuredSubtitle'] ?? null,
+            'archiveEyebrow' => $meta['archiveEyebrow'] ?? null,
+            'archiveHeading' => $meta['archiveHeading'] ?? null,
+            'searchPlaceholder' => $meta['searchPlaceholder'] ?? null,
             'ctaLabel' => $meta['ctaLabel'] ?? ($lang === 'ar' ? 'لنبدأ الحديث عن مشروعك' : "Let's talk about this"),
             'ctaHref' => $meta['ctaHref'] ?? '/contact',
             'bottomBanner' => $meta['bottomBanner'] ?? null,
+            'kpis' => $meta['kpis'] ?? [],
+            'categories' => $categories,
             'items' => ServiceResource::collection($services)->resolve(),
         ];
     }
@@ -436,11 +559,40 @@ class PublicPortfolioController extends Controller
         ]);
     }
 
+    private function buildReviews(string $lang, bool $featuredOnly = false, int $perPage = 20): array
+    {
+        $setting = SiteSetting::first();
+        $meta = $setting?->getSectionMeta('reviews', $lang, []) ?? [];
+
+        $query = Review::query()->published()->with('media')->ordered();
+        if ($featuredOnly) {
+            $query->featured();
+        }
+
+        $paginator = $query->paginate($perPage);
+
+        return [
+            'badge' => $meta['badge'] ?? ($lang === 'ar' ? 'آراء العملاء' : 'Testimonials'),
+            'heading' => $meta['heading'] ?? ($lang === 'ar' ? 'ماذا يقول عملاؤنا' : 'What clients say'),
+            'subtitle' => $meta['subtitle'] ?? ($lang === 'ar'
+                ? 'تقييمات حقيقية من عملاء بعد بناء المواقع ولوحات التحكم والمنتجات الرقمية'
+                : 'Real feedback from clients after building websites, dashboards, and digital products'),
+            'items' => ReviewResource::collection($paginator->items())->resolve(),
+            'meta' => [
+                'currentPage' => $paginator->currentPage(),
+                'lastPage' => $paginator->lastPage(),
+                'perPage' => $paginator->perPage(),
+                'total' => $paginator->total(),
+            ],
+        ];
+    }
+
     private function buildAbout(string $lang): array
     {
         $setting = SiteSetting::first();
         $meta = $setting?->getSectionMeta('about', $lang, []) ?? [];
         $chapters = AboutChapter::query()->active()->ordered()->get();
+        $profile = AboutProfile::first();
 
         $tenantSlug = $this->tenantContext->get()?->slug;
         $portraitUrl = $setting?->getFirstMediaUrl('portrait') ?: ($meta['portraitFallback'] ?? '/images/about/about-portrait.png');
@@ -448,7 +600,7 @@ class PublicPortfolioController extends Controller
             ? url('/api/v1/cv/download'.($tenantSlug ? "?tenant={$tenantSlug}" : ''))
             : ($meta['cvFallback'] ?? '/cv.pdf');
 
-        return [
+        $payload = [
             'eyebrow' => $meta['eyebrow'] ?? ($lang === 'ar' ? 'نبذة عني' : 'ABOUT ME'),
             'availability' => $setting?->getTranslation('availability_label', $lang) ?? '',
             'downloadCvLabel' => $meta['downloadCvLabel'] ?? ($lang === 'ar' ? 'تحميل السيرة الذاتية' : 'DOWNLOAD CV'),
@@ -462,6 +614,68 @@ class PublicPortfolioController extends Controller
             ],
             'chapters' => AboutChapterResource::collection($chapters)->resolve(),
         ];
+
+        if ($profile) {
+            $t = static function (mixed $value) use ($lang): string {
+                if (is_array($value)) {
+                    return (string) ($value[$lang] ?? $value['en'] ?? '');
+                }
+
+                return (string) ($value ?? '');
+            };
+
+            $primaryCta = $profile->primary_cta ?? [];
+            $secondaryCta = $profile->secondary_cta ?? [];
+            $trustStrip = $profile->trust_strip ?? [];
+
+            $payload = array_merge($payload, [
+                'badge' => $profile->getTranslation('badge', $lang) ?: null,
+                'heading' => $profile->getTranslation('heading', $lang) ?: null,
+                'bio' => $profile->getTranslation('bio', $lang) ?: null,
+                'primaryCta' => [
+                    'label' => $t($primaryCta['label'] ?? null) ?: ($lang === 'ar' ? 'تواصل معي' : 'Get in touch'),
+                    'href' => $primaryCta['href'] ?? '/contact',
+                ],
+                'secondaryCta' => [
+                    'label' => $t($secondaryCta['label'] ?? null) ?: $payload['downloadCvLabel'],
+                    'href' => $setting?->hasMedia('cv') ? $cvUrl : ($secondaryCta['href'] ?? $cvUrl),
+                ],
+                'trustStrip' => [
+                    'label' => $t($trustStrip['label'] ?? null),
+                    'note' => $t($trustStrip['note'] ?? null),
+                    'clients' => array_values(array_map(static fn (array $client): array => [
+                        'name' => (string) ($client['name'] ?? ''),
+                        'icon' => $client['icon'] ?? null,
+                        'logoUrl' => $client['logoUrl'] ?? null,
+                    ], $trustStrip['clients'] ?? [])),
+                ],
+                'stats' => array_values(array_map(static fn (array $stat, int $idx): array => [
+                    'id' => $stat['id'] ?? "stat-{$idx}",
+                    'value' => (string) ($stat['value'] ?? ''),
+                    'label' => $t($stat['label'] ?? null),
+                    'visual' => $stat['visual'] ?? null,
+                    'meta' => $t($stat['meta'] ?? null) ?: null,
+                ], $profile->stats ?? [], array_keys($profile->stats ?? []))),
+                'experienceTitle' => $profile->getTranslation('experience_title', $lang) ?: ($lang === 'ar' ? 'الخبرات العملية' : 'Work Experience Timeline'),
+                'experience' => array_values(array_map(static fn (array $exp, int $idx): array => [
+                    'id' => $exp['id'] ?? "exp-{$idx}",
+                    'role' => $t($exp['role'] ?? null),
+                    'company' => $t($exp['company'] ?? null) ?: null,
+                    'period' => $t($exp['period'] ?? null),
+                    'summary' => $t($exp['summary'] ?? null),
+                    'description' => $t($exp['summary'] ?? null),
+                ], $profile->experience ?? [], array_keys($profile->experience ?? []))),
+                'skillsTitle' => $profile->getTranslation('skills_title', $lang) ?: ($lang === 'ar' ? 'المهارات التقنية' : 'Skills Matrix'),
+                'skills' => array_values(array_map(static fn (array $skill, int $idx): array => [
+                    'id' => $skill['id'] ?? "skill-{$idx}",
+                    'category' => $t($skill['category'] ?? null),
+                    'items' => $t($skill['items'] ?? null),
+                    'level' => isset($skill['level']) ? (int) $skill['level'] : null,
+                ], $profile->skills ?? [], array_keys($profile->skills ?? []))),
+            ]);
+        }
+
+        return $payload;
     }
 
     private function buildFooter(string $lang): array

@@ -13,14 +13,22 @@ class ContactController extends Controller
         StoreContactMessageRequest $request,
         SubmitContactMessageAction $submitAction
     ): JsonResponse {
-        $message = $submitAction($request->validated(), $request, $request->file('attachment'));
+        $message = $submitAction(
+            $request->validated(),
+            $request,
+            $request->file('attachment'),
+            $request->voiceFile(),
+        );
 
         return response()->json([
             'message' => 'Your message has been sent successfully.',
             'data' => [
                 'id' => $message->id,
                 'status' => $message->status->value,
+                'messageMode' => $message->message_mode,
+                'includeNda' => (bool) $message->include_nda,
                 'hasAttachment' => ! empty($message->attachment_path),
+                'hasVoiceNote' => ! empty($message->voice_path),
                 'createdAt' => $message->created_at?->toISOString(),
             ],
         ], 201);

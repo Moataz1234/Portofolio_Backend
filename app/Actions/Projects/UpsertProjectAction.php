@@ -46,6 +46,11 @@ class UpsertProjectAction
                 $data['chapters'] = array_values($data['chapters']);
             }
 
+            if (isset($data['blocks']) && is_array($data['blocks'])) {
+                usort($data['blocks'], fn ($a, $b) => ((int) ($a['order'] ?? 0)) <=> ((int) ($b['order'] ?? 0)));
+                $data['blocks'] = array_values($data['blocks']);
+            }
+
             if ($project) {
                 $project->update($data);
             } else {

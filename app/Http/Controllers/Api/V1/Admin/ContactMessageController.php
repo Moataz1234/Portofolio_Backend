@@ -38,6 +38,7 @@ class ContactMessageController extends Controller
             $query->where(function ($q) use ($escaped): void {
                 $q->where('name', 'like', "%{$escaped}%")
                     ->orWhere('email', 'like', "%{$escaped}%")
+                    ->orWhere('company', 'like', "%{$escaped}%")
                     ->orWhere('subject', 'like', "%{$escaped}%")
                     ->orWhere('message', 'like', "%{$escaped}%");
             });
@@ -122,17 +123,39 @@ class ContactMessageController extends Controller
         ]);
     }
 
+    public function streamVoice(ContactMessage $message): StreamedResponse
+    {
+        abort_if((int) $message->tenant_id !== (int) $this->tenantContext->id(), 403, 'Tenant ownership mismatch.');
+        abort_if(empty($message->voice_path) || ! Storage::disk('local')->exists($message->voice_path), 404, 'Voice note not found.');
+
+        $filename = basename($message->voice_original_name ?: 'voice-note.webm');
+        $mime = $message->voice_mime ?: 'audio/webm';
+
+        return Storage::disk('local')->response($message->voice_path, $filename, [
+            'Content-Type' => $mime,
+            'Content-Disposition' => 'inline; filename="'.$filename.'"',
+            'X-Content-Type-Options' => 'nosniff',
+            'Cache-Control' => 'private, no-store, max-age=0',
+        ]);
+    }
+
     public function destroy(ContactMessage $message): JsonResponse
     {
         DB::transaction(function () use ($message): void {
             $attachmentPath = $message->attachment_path;
+            $voicePath = $message->voice_path;
             $message->delete();
 
             ($this->auditLog)('contact_message.deleted', $message, ['email' => $message->email]);
 
-            if ($attachmentPath) {
-                DB::afterCommit(function () use ($attachmentPath): void {
-                    Storage::disk('local')->delete($attachmentPath);
+            if ($attachmentPath || $voicePath) {
+                DB::afterCommit(function () use ($attachmentPath, $voicePath): void {
+                    if ($attachmentPath) {
+                        Storage::disk('local')->delete($attachmentPath);
+                    }
+                    if ($voicePath) {
+                        Storage::disk('local')->delete($voicePath);
+                    }
                 });
             }
         });
